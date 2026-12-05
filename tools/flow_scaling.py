@@ -9,7 +9,7 @@ import geopandas as gpd
 from pysheds.grid import Grid
 
 
-def get_flow_scaling_factor(network: str, meas_id: int, dem: str, precip_raster: str, reproject: bool=False):
+def get_flow_scaling_factor(network: str, meas_id: int, dem: str, precip_raster: str, in_lyr: str=None, reproject: bool=False):
     """
 
     :param network: path to a segment stream network layer
@@ -20,7 +20,7 @@ def get_flow_scaling_factor(network: str, meas_id: int, dem: str, precip_raster:
     :return: adds a field 'flow_scale' to the drainage network for scaling discharge measurements across the network
     """
 
-    dn = gpd.read_file(network)
+    dn = gpd.read_file(network, layer=in_lyr) if in_lyr else gpd.read_file(network)
 
     # check for projection consistency
     if dn.crs.is_projected is False:
@@ -135,7 +135,7 @@ def get_flow_scaling_factor(network: str, meas_id: int, dem: str, precip_raster:
         print(f'ratio = {precip/precip_ref}')
         dn.loc[i, 'flow_scale'] = precip/precip_ref
 
-    dn.to_file(network)
+    dn.to_file(network, layer='flow_scale') if in_lyr else dn.to_file(network) 
 
 
 def reproject_raster(in_raster, dst_crs, out_raster):
@@ -184,11 +184,12 @@ def main():
                                                   'applies.', type=int)
     parser.add_argument('dem', help='Path to a 10m DEM. This should be coarse, not LiDAR.', type=str)
     parser.add_argument('precipitation', help='Path to a precipitation raster (e.g., PRISM).', type=str)
+    parser.add_argument('--in_lyr', help='Input layer name if reading from a multi-layer file.', type=str)
     parser.add_argument('--reproject', help='if True, rasters are reprojected to match the drainage network crs '
                                             'if needed', type=bool, default=False)
     args = parser.parse_args()
 
-    get_flow_scaling_factor(args.network, args.measurement_reach, args.dem, args.precipitation, args.reproject)
+    get_flow_scaling_factor(args.network, args.measurement_reach, args.dem, args.precipitation, args.in_lyr, args.reproject)
 
 
 if __name__ == '__main__':

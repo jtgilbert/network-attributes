@@ -278,23 +278,16 @@ def magnitude_order(num):
     return res
 
 
-# def main():
-#     parser = argparse.ArgumentParser()
-#     parser.add_argument('network', help='Path to a segmented stream network layer.', type=str)
-#     parser.add_argument('first_feature', help='The feature ID of the reach topology should start with.', type=int)
-#     parser.add_argument('dem', help='Path to a DEM.', type=str)
-#     parser.add_argument('--in_lyr', help='Input layer name if reading from a multi-layer file.', type=str)
-#     args = parser.parse_args()
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('network', help='Path to a segmented stream network layer.', type=str)
+    parser.add_argument('first_feature', help='The feature ID of the reach topology should start with.', type=int)
+    parser.add_argument('dem', help='Path to a DEM.', type=str)
+    parser.add_argument('--in_lyr', help='Input layer name if reading from a multi-layer file.', type=str)
+    args = parser.parse_args()
 
-#     network_topology(args.network, args.first_feature, args.dem, in_lyr=args.in_lyr)
+    network_topology(args.network, args.first_feature, args.dem, in_lyr=args.in_lyr)
 
 
-# if __name__ == '__main__':
-#     main()
-
-nw = '/mnt/c/Users/jtgil/Bitterroot/Woods/Networks/woods_networks.gpkg'
-ff = 166
-dem_in = '/mnt/c/Users/jtgil/Bitterroot/DEMs/Woods/Woods_DEM_3m.tif'
-in_lyr = 'segmented'
-
-network_topology(nw, ff, dem_in, in_lyr=in_lyr)
+if __name__ == '__main__':
+    main()

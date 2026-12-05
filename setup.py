@@ -9,13 +9,14 @@ gdal_version = subprocess.check_output(
 ).strip()
 
 install_requires = [
-    'numpy>=1.23', f'GDAL=={gdal_version}', 'geopandas>=0.12',
+    'numpy>=1.23,<2.4', f'GDAL=={gdal_version}', 'geopandas>=0.12',
     'Shapely==1.8.5.post1; python_version < "3.14"',
     'Shapely==2.2.0; python_version >= "3.14"',
     'rasterstats==0.17.0',
     'rasterio==1.3.4; python_version < "3.14"',
     'rasterio==1.5.2; python_version >= "3.14"',
-    'pysheds==0.3.3'
+    'pysheds==0.3.3; python_version < "3.14"',
+    'pysheds==0.5; python_version >= "3.14"'
 ]
 
 with open("README.md", "rb") as f:
