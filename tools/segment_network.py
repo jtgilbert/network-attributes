@@ -4,7 +4,7 @@ from shapely.geometry import Point, LineString, MultiPoint
 from shapely.ops import split
 
 
-def split_network(network: str, seg_length: int, out_file: str, epsg_out: int = None): # , out_file, retain_atts):
+def split_network(network: str, seg_length: int, out_file: str, in_lyr: str = None, out_lyr: str = None, epsg_out: int = None): # , out_file, retain_atts):
     """
 
     :param network: path to a drainage network layer
@@ -14,7 +14,7 @@ def split_network(network: str, seg_length: int, out_file: str, epsg_out: int = 
     :return:
     """
 
-    dn = gpd.read_file(network)
+    dn = gpd.read_file(network, layer=in_lyr)
 
     # check for projected crs
     if not dn.crs.is_projected:
@@ -51,13 +51,13 @@ def split_network(network: str, seg_length: int, out_file: str, epsg_out: int = 
             else:
                 pt = Point(pts[0])
             ls = split(feature, pt)
-            for f in ls:
+            for f in ls.geoms:
                 out_features.append(f)
-            print(f'split feature into {len(ls)} features')
+            print(f'split feature into {len(ls.geoms)} features')
 
     d = {'length': [ftr.length for ftr in out_features], 'geometry': out_features}
     out_dn = gpd.GeoDataFrame(d, crs=dn.crs)
-    out_dn.to_file(out_file)
+    out_dn.to_file(out_file, layer=out_lyr)
 
 
 def main():
@@ -66,11 +66,13 @@ def main():
     parser.add_argument('seg_length', help='The approximate lenght (in network projection units) to segment the '
                                            'drainage network', type=int)
     parser.add_argument('out_network', help='Path to save the segmented output drainage network.', type=str)
+    parser.add_argument('--in_lyr', help='Input layer name if reading from a multi-layer file.', type=str)
+    parser.add_argument('--out_lyr', help='Output layer name for the segmented network.', type=str)
     parser.add_argument('--epsg', help='An EPSG crs number if projecting the output to a new crs.', type=int)
 
     args = parser.parse_args()
 
-    split_network(args.network, args.seg_length, args.out_network, args.epsg)
+    split_network(args.network, args.seg_length, args.out_network, in_lyr=args.in_lyr, out_lyr=args.out_lyr, epsg_out=args.epsg)
 
 
 if __name__ == '__main__':

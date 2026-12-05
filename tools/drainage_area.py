@@ -1,10 +1,11 @@
 import argparse
+import os
 import geopandas as gpd
 from shapely.geometry import Point
 from rasterstats import zonal_stats
 
 
-def add_da(network: str, da: str, crs_epsg: str, search_dist: float):
+def add_da(network: str, da: str, crs_epsg: str, search_dist: float, in_lyr: str = None):
     """
 
     :param network: path to segmented stream network shapefile
@@ -19,7 +20,11 @@ def add_da(network: str, da: str, crs_epsg: str, search_dist: float):
     sref = 'epsg:{}'.format(crs_epsg)
 
     # read in network and check for projection
-    flowlines = gpd.read_file(network)
+    if in_lyr is None:
+        flowlines = gpd.read_file(network)
+    else:
+        flowlines = gpd.read_file(network, layer=in_lyr)
+
     if flowlines['geometry'].crs == sref:
         pass
     else:
@@ -48,7 +53,10 @@ def add_da(network: str, da: str, crs_epsg: str, search_dist: float):
     # add da values to network attribute table
     flowlines['Drain_Area'] = da_list
 
-    flowlines.to_file(network)
+    if in_lyr is None:
+        flowlines.to_file(os.path.join(os.path.dirname(network), 'drainage_area.shp'))
+    else:
+        flowlines.to_file(network, layer='drainage_area', driver='GPKG')
 
 
 def main():
@@ -59,10 +67,12 @@ def main():
     parser.add_argument('buffer_distance', help='A buffer distance to search away from the network segment for a max'
                                                 'drainage area value (to account for positional error between the raster'
                                                 'and the network.', type=float)
+    parser.add_argument('--in_lyr', help='Input layer name if reading from a multi-layer file.', type=str)
     args = parser.parse_args()
 
-    add_da(args.network, args.drainage_area, args.EPSG, args.buffer_distance)
+    add_da(args.network, args.drainage_area, args.EPSG, args.buffer_distance, in_lyr=args.in_lyr)
 
 
 if __name__ == '__main__':
     main()
+

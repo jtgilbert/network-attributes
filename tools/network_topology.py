@@ -1,4 +1,5 @@
 import argparse
+import os
 import math
 import rasterio
 import geopandas as gpd
@@ -6,7 +7,7 @@ from shapely.geometry import Point
 from rasterstats import zonal_stats
 
 
-def network_topology(in_network: str, first_feature: int, dem:str):
+def network_topology(in_network: str, first_feature: int, dem:str, in_lyr: str = None):
     """
 
     :param in_network: path to a segmented drainage network layer
@@ -23,7 +24,11 @@ def network_topology(in_network: str, first_feature: int, dem:str):
             raise Exception('DEM does not have a projected coordinate system')
         resolution = abs(src.transform[0])
 
-    dn = gpd.read_file(in_network)
+    if in_lyr is None:
+        dn = gpd.read_file(in_network)
+    else:
+        dn = gpd.read_file(in_network, layer=in_lyr)
+        first_feature = first_feature - 1
     count = 1
     for i in dn.index:
         print(f'Adding feature {count} of {len(dn)} to dictionary')
@@ -35,13 +40,22 @@ def network_topology(in_network: str, first_feature: int, dem:str):
         s_elev = zonal_stats(spt, dem)[0].get('min')
         e_elev = zonal_stats(ept, dem)[0].get('min')
 
-        features[i] = {
-            'start_coords': s_coords,
-            'end_coords': e_coords,
-            'start_elev': s_elev,
-            'end_elev': e_elev,
-            'length': geom.length
-        }
+        if s_elev > e_elev:
+            features[i] = {
+                'start_coords': s_coords,
+                'end_coords': e_coords,
+                'start_elev': s_elev,
+                'end_elev': e_elev,
+                'length': geom.length
+            }
+        else:
+            features[i] = {
+                'start_coords': e_coords,
+                'end_coords': s_coords,
+                'start_elev': e_elev,
+                'end_elev': s_elev,
+                'length': geom.length
+            }
         count += 1
 
     # get a list of all network chain start segments
@@ -114,17 +128,22 @@ def network_topology(in_network: str, first_feature: int, dem:str):
                         minel = min(features[id]['start_elev'], features[id]['end_elev'])
                         candid = id
                         stat = status
-                if candid:
+                if candid is not None:
                     if stat == 1:
                         tmp_st = features[candid]['end_coords']
                         tmp_end = features[candid]['start_coords']
+                        tmp_st_elev = features[candid]['end_elev']
+                        tmp_end_elev = features[candid]['start_elev']
                         features[candid]['start_coords'] = tmp_st
                         features[candid]['end_coords'] = tmp_end
+                        features[candid]['start_elev'] = tmp_st_elev
+                        features[candid]['end_elev'] = tmp_end_elev
                     links.append(candid)
                     tot_links.append(candid)
+                    print(f'Adding segment {candid} to chain')
                     seg = features[candid]
                     dsseg = seg
-
+                    
             if dsseg is None:
                 # check that the end point isn't actually the start
                 for segid, attrs in features.items():
@@ -136,8 +155,12 @@ def network_topology(in_network: str, first_feature: int, dem:str):
                             print(f'Adding segment {segid} to chain')
                             tmp_st = attrs['end_coords']
                             tmp_end = attrs['start_coords']
+                            tmp_st_elev = attrs['end_elev']
+                            tmp_end_elev = attrs['start_elev']
                             features[segid]['start_coords'] = tmp_st
                             features[segid]['end_coords'] = tmp_end
+                            features[segid]['start_elev'] = tmp_st_elev
+                            features[segid]['end_elev'] = tmp_end_elev
                             seg = features[segid]
                             dsseg = seg
             if dsseg is None:
@@ -160,54 +183,43 @@ def network_topology(in_network: str, first_feature: int, dem:str):
             maxlen = att['length']
             chain_sel = chainid
     while chain_sel:
-        denom = 10**(magnitude_order(len(topochains[chain_sel]['segids']))+1)
-        if len(topochains[chain_sel]['segids']) == 1:
-            for i, id in enumerate(topochains[chain_sel]['segids']):
-                features[id].update({
-                    'rid': chain_lab + (1/denom),
-                    'rid_ds': None,
-                    'rid_us': None,
-                    'rid_us2': None
-                })
-        elif len(topochains[chain_sel]['segids']) == 2:
-            for i, id in enumerate(topochains[chain_sel]['segids']):
-                if i == 0:
-                    features[id].update({
-                        'rid': chain_lab + (1 / denom),
-                        'rid_ds': chain_lab + (2 / denom),
-                        'rid_us': None,
-                        'rid_us2': None
-                    })
-                else:
-                    features[id].update({
-                        'rid': chain_lab + (2 / denom),
-                        'rid_ds': None,
-                        'rid_us': chain_lab + (1 / denom),
-                        'rid_us2': None
-                    })
-        else:
-            for i, id in enumerate(topochains[chain_sel]['segids']):
-                if i == 0:  # if it's the first link in the chain
-                    features[id].update({
-                        'rid': chain_lab + (1/denom),
-                        'rid_ds': chain_lab + (2/denom),
-                        'rid_us': None,
-                        'rid_us2': None
-                    })
-                elif i == len(topochains[chain_sel]['segids'])-1:  # if it's the last link in the chain
-                    features[id].update({
-                        'rid': chain_lab + ((i + 1) / denom),
-                        'rid_ds': None,
-                        'rid_us': chain_lab + (i / denom),
-                        'rid_us2': None
-                    })
-                else:  # if its any in between
-                    features[id].update({
-                        'rid': chain_lab + ((i+1)/denom),
-                        'rid_ds': chain_lab + ((i+2)/denom),
-                        'rid_us': chain_lab + (i/denom),
-                        'rid_us2': None
-                    })
+        # denom = 10**(magnitude_order(len(topochains[chain_sel]['segids']))+1)
+        # if len(topochains[chain_sel]['segids']) == 1:
+        #     for i, id in enumerate(topochains[chain_sel]['segids']):
+        #         features[id].update({
+        #             'riverscape_id': chain_lab,
+        #             'rs_sequence': 1,
+        #             'rid_ds': None,
+        #             'rid_us': None,
+        #             'rid_us2': None
+        #         })
+        # elif len(topochains[chain_sel]['segids']) == 2:
+        #     for i, id in enumerate(topochains[chain_sel]['segids']):
+        #         if i == 0:
+        #             features[id].update({
+        #                 'rid': chain_lab + (1 / denom),
+        #                 'rid_ds': chain_lab + (2 / denom),
+        #                 'rid_us': None,
+        #                 'rid_us2': None
+        #             })
+        #         else:
+        #             features[id].update({
+        #                 'rid': chain_lab + (2 / denom),
+        #                 'rid_ds': None,
+        #                 'rid_us': chain_lab + (1 / denom),
+        #                 'rid_us2': None
+        #             })
+        # else:
+        
+        for i, id in enumerate(topochains[chain_sel]['segids']):
+            features[id].update({
+                'riverscape_id': chain_lab,
+                'rs_sequence': i+1,
+                'ds_riverscape': None,
+                'ds_sequence': None,
+                'us_riverscape': None
+            })
+  
         del topochains[chain_sel]
         if len(topochains) > 0:
             maxlen = 0
@@ -222,7 +234,7 @@ def network_topology(in_network: str, first_feature: int, dem:str):
 
     # now deal with confluences
     for segid, atts in features.items():
-        if atts['rid_ds'] is None:
+        if atts['ds_riverscape'] is None:
             ds_segs = []
             for s, a in features.items():
                 if atts['end_coords'] == a['start_coords']:
@@ -230,26 +242,29 @@ def network_topology(in_network: str, first_feature: int, dem:str):
             if len(ds_segs) > 1:
                 print(f'warning: there are two reaches downstream of segment {segid}')
             if len(ds_segs) != 0:  # if it's not the last segment
-                features[segid]['rid_ds'] = features[ds_segs[0]]['rid']
+                features[segid]['ds_riverscape'] = features[ds_segs[0]]['riverscape_id']
+                features[segid]['ds_sequence'] = features[ds_segs[0]]['rs_sequence']
         us_segs = []
         for s, a in features.items():
-            if atts['start_coords'] == a['end_coords']:
+            if atts['start_coords'] == a['end_coords'] and atts['riverscape_id'] != a['riverscape_id']:
                 us_segs.append(s)
-        if len(us_segs) > 2:
+        if len(us_segs) > 1:
             print(f'warning: there are more than two reaches upstream of segment {segid}')
-        if len(us_segs) == 2:
-            if features[segid]['rid_us'] == features[us_segs[0]]['rid']:
-                features[segid]['rid_us2'] = features[us_segs[1]]['rid']
-            else:
-                features[segid]['rid_us2'] = features[us_segs[0]]['rid']
+        if len(us_segs) == 1:
+            if features[segid]['us_riverscape'] is None:
+                features[segid]['us_riverscape'] = features[us_segs[0]]['riverscape_id']
 
     for i in dn.index:
-        dn.loc[i, 'rid'] = features[i]['rid']
-        dn.loc[i, 'rid_ds'] = features[i]['rid_ds']
-        dn.loc[i, 'rid_us'] = features[i]['rid_us']
-        dn.loc[i, 'rid_us2'] = features[i]['rid_us2']
+        dn.loc[i, 'riverscape_id'] = features[i]['riverscape_id']
+        dn.loc[i, 'rs_sequence'] = features[i]['rs_sequence']
+        dn.loc[i, 'ds_riverscape'] = features[i]['ds_riverscape']
+        dn.loc[i, 'ds_sequence'] = features[i]['ds_sequence']
+        dn.loc[i, 'us_riverscape'] = features[i]['us_riverscape']
 
-    dn.to_file(in_network)
+    if in_lyr is None:
+        dn.to_file(os.path.join(os.path.dirname(in_network), 'topology.shp'))
+    else:
+        dn.to_file(in_network, layer='topology', driver='GPKG')
 
 
 def magnitude_order(num):
@@ -263,15 +278,23 @@ def magnitude_order(num):
     return res
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument('network', help='Path to a segmented stream network layer.', type=str)
-    parser.add_argument('first_feature', help='The feature ID of the reach topology should start with.', type=int)
-    parser.add_argument('dem', help='Path to a DEM.', type=str)
-    args = parser.parse_args()
+# def main():
+#     parser = argparse.ArgumentParser()
+#     parser.add_argument('network', help='Path to a segmented stream network layer.', type=str)
+#     parser.add_argument('first_feature', help='The feature ID of the reach topology should start with.', type=int)
+#     parser.add_argument('dem', help='Path to a DEM.', type=str)
+#     parser.add_argument('--in_lyr', help='Input layer name if reading from a multi-layer file.', type=str)
+#     args = parser.parse_args()
 
-    network_topology(args.network, args.first_feature, args.dem)
+#     network_topology(args.network, args.first_feature, args.dem, in_lyr=args.in_lyr)
 
 
-if __name__ == '__main__':
-    main()
+# if __name__ == '__main__':
+#     main()
+
+nw = '/mnt/c/Users/jtgil/Bitterroot/Woods/Networks/woods_networks.gpkg'
+ff = 166
+dem_in = '/mnt/c/Users/jtgil/Bitterroot/DEMs/Woods/Woods_DEM_3m.tif'
+in_lyr = 'segmented'
+
+network_topology(nw, ff, dem_in, in_lyr=in_lyr)

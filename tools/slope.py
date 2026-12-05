@@ -1,10 +1,11 @@
 import argparse
+import os
 import geopandas as gpd
 from shapely.geometry import Point
 from rasterstats import zonal_stats
 
 
-def add_slope(network: str, dem: str, crs_epsg: int, search_dist: float):
+def add_slope(network: str, dem: str, crs_epsg: int, search_dist: float, in_lyr: str = None):
     """
 
     :param network: path to a segmented drainage network layer
@@ -19,7 +20,11 @@ def add_slope(network: str, dem: str, crs_epsg: int, search_dist: float):
     sref = 'epsg:{}'.format(crs_epsg)
 
     # read in network and check for projection
-    flowlines = gpd.read_file(network)
+    if in_lyr is None:
+        flowlines = gpd.read_file(network)
+    else:
+        flowlines = gpd.read_file(network, layer=in_lyr)
+
     if flowlines['geometry'].crs == sref:
         pass
     else:
@@ -61,7 +66,10 @@ def add_slope(network: str, dem: str, crs_epsg: int, search_dist: float):
     # add slope values to network attribute table
     flowlines['Slope'] = slope
 
-    flowlines.to_file(network)
+    if in_lyr is None:
+        flowlines.to_file(os.path.join(os.path.dirname(network), 'slope.shp'))
+    else:
+        flowlines.to_file(network, layer='slope', driver='GPKG')
 
 
 def main():
@@ -72,9 +80,10 @@ def main():
                                      'the datasets into', type=int)
     parser.add_argument('search_dist', help='A buffer distance from the network to search for elevation values (to'
                                             'account for positional error between the network and the dem.', type=float)
+    parser.add_argument('--in_lyr', help='Input layer name if reading from a multi-layer file.', type=str)
     args = parser.parse_args()
 
-    add_slope(args.network, args.dem, args.epsg, args.search_dist)
+    add_slope(args.network, args.dem, args.epsg, args.search_dist, in_lyr=args.in_lyr)
 
 
 if __name__ == '__main__':
